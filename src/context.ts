@@ -19,6 +19,7 @@ import { lastX } from './utils/generators'
 import { getGitEmail } from './utils/user'
 import { PROJECT_FILE } from './constants/product'
 import { loadMemoryIfExists } from './utils/autoCompactCore'
+import { getExperienceManager } from './utils/experience'
 /**
  * Locate AGENTS.md and CLAUDE.md files for backward compatibility with
  * existing documentation workflows.
@@ -224,6 +225,36 @@ export const getContext = memoize(
         getProjectDocs(),
         Promise.resolve(loadMemoryIfExists()), // Load memory if exists
       ])
+    
+    // 获取20条最有价值的经验
+    let topExperiences = ''
+    try {
+      const experienceManager = getExperienceManager()
+      const allExperiences = experienceManager.getAllExperiences()
+      const top20Experiences = allExperiences
+        .sort((a, b) => b.value - a.value) // 按价值降序排序
+        .slice(0, 20) // 取前20条
+      
+      if (top20Experiences.length > 0) {
+        const experiencesText = top20Experiences.map((exp, index) => {
+          return `${index + 1}. **${exp.category}** (价值: ${exp.value}/10, 使用次数: ${exp.usageCount})
+   ${exp.content}
+   标签: ${exp.tags.join(', ')}`
+        }).join('\n\n')
+        
+        topExperiences = `# 最有价值的经验（前20条）
+
+${experiencesText}
+
+## 经验数据库统计
+- 总经验数: ${allExperiences.length}
+- 平均价值: ${experienceManager.getStats().averageValue}
+- 最常用分类: ${experienceManager.getStats().mostUsedCategory}`
+      }
+    } catch (error) {
+      console.error('Failed to load top experiences:', error)
+    }
+    
     return {
       ...projectConfig.context,
       ...(directoryStructure ? { directoryStructure } : {}),
@@ -233,6 +264,7 @@ export const getContext = memoize(
       ...(readme ? { readme } : {}),
       ...(projectDocs ? { projectDocs } : {}),
       ...(memoryContent ? { sessionMemory: memoryContent } : {}),
+      ...(topExperiences ? { topExperiences } : {}),
     }
   },
 )
