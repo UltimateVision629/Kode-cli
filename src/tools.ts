@@ -21,6 +21,7 @@ import { URLFetcherTool } from './tools/URLFetcherTool/URLFetcherTool'
 import { CalculatorTool } from './tools/CalculatorTool/CalculatorTool'
 import { PDFTool } from './tools/PDFTool/PDFTool'
 import { LargeFileReadTool } from './tools/LargeFileReadTool/LargeFileReadTool'
+import { ExperienceExtractTool } from './tools/ExperienceExtractTool/ExperienceExtractTool'
 import { getMCPTools } from './services/mcpClient'
 import { memoize } from 'lodash-es'
 
@@ -48,6 +49,7 @@ export const getAllTools = (): Tool[] => {
     CalculatorTool as unknown as Tool,
     PDFTool as unknown as Tool,
     LargeFileReadTool as unknown as Tool,
+    ExperienceExtractTool as unknown as Tool,
     ...ANT_ONLY_TOOLS,
   ]
 }

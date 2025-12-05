@@ -13,6 +13,8 @@ import { getModelManager } from './model'
 import { existsSync, readFileSync, writeFileSync, mkdirSync, openSync, fsyncSync, closeSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
+import { getExperienceManager, extractAndSaveExperiences } from './experience'
+import { resolveAgentId } from './agentStorage'
 
 /**
  * Threshold ratio for triggering automatic context compression
@@ -269,6 +271,18 @@ async function executeAutoCompact(
 }
 
 /**
+ * 从会话记忆中提取经验并保存
+ */
+async function extractAndSaveExperiencesFromMemory(memoryContent: string, agentId?: string): Promise<void> {
+  try {
+    // 使用公共经验提取函数
+    await extractAndSaveExperiences(memoryContent, agentId, 'memory_compression')
+  } catch (error) {
+    console.error('Failed to extract and save experiences from memory:', error)
+  }
+}
+
+/**
  * Executes memory compression mode
  * - Compresses context to 10% of max context length
  * - Saves compressed memory to file
@@ -346,6 +360,11 @@ This is a compressed memory of the previous conversation. Use this as context to
   } finally {
     closeSync(fd)
   }
+  
+  // Extract and save experiences from the compressed memory
+  // Get agent ID from context if available
+  const agentId = toolUseContext?.agentId ? resolveAgentId(toolUseContext.agentId) : undefined
+  await extractAndSaveExperiencesFromMemory(memoryContent, agentId)
   
   // Create restart notification
   const restartMessage = createUserMessage(
