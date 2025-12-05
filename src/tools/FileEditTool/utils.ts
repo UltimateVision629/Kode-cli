@@ -28,22 +28,32 @@ export function applyEdit(
     // Edit existing file
     const enc = detectFileEncoding(fullFilePath)
     originalFile = readFileSync(fullFilePath, enc)
+    const normalized_original_file = originalFile.replace(/\r\n/g, '\n')
+    const normalized_old_string = old_string.replace(/\r\n/g, '\n')
+    let changed = false
+    if (normalized_original_file !== originalFile) {
+      changed = true
+    }
     if (new_string === '') {
       if (
-        !old_string.endsWith('\n') &&
-        originalFile.includes(old_string + '\n')
+        !normalized_old_string.endsWith('\n') &&
+        normalized_original_file.includes(normalized_old_string + '\n')
       ) {
-        updatedFile = originalFile.replace(old_string + '\n', () => new_string)
+        updatedFile = normalized_original_file.replace(normalized_old_string + '\n', () => new_string)
       } else {
-        updatedFile = originalFile.replace(old_string, () => new_string)
+        updatedFile = normalized_original_file.replace(normalized_old_string, () => new_string)
       }
     } else {
-      updatedFile = originalFile.replace(old_string, () => new_string)
+      updatedFile = normalized_original_file.replace(normalized_old_string, () => new_string)
     }
-    if (updatedFile === originalFile) {
+    if (updatedFile === normalized_original_file) {
       throw new Error(
         'Original and edited file match exactly. Failed to apply edit.',
       )
+    }
+    if (changed) {
+      // Restore original line endings if they were changed
+      updatedFile = updatedFile.replace(/\n/g, '\r\n')
     }
   }
 

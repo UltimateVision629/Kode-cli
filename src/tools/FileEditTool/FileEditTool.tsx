@@ -202,10 +202,10 @@ export const FileEditTool = {
     const file = readFileSync(fullFilePath, enc)
     
     // 在这里统一换行符
-    const normalizedFile = file.replace(/\r\n/g, '\n')
-    const normalizedOldString = old_string.replace(/\r\n/g, '\n')
+    const normalized_file = file.replace(/\r\n/g, '\n')
+    const normalized_old_string = old_string.replace(/\r\n/g, '\n')
     
-    if (!normalizedFile.includes(normalizedOldString)) {
+    if (!normalized_file.includes(normalized_old_string)) {
       return {
         result: false,
         message: `String to replace not found in file.`,
@@ -215,7 +215,7 @@ export const FileEditTool = {
       }
     }
 
-    const matches = normalizedFile.split(normalizedOldString).length - 1
+    const matches = normalized_file.split(normalized_old_string).length - 1
     if (matches > 1) {
       return {
         result: false,

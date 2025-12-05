@@ -228,11 +228,12 @@ export const MultiEditTool = {
       }
 
       const currentContent = readFileSync(normalizedPath, 'utf-8')
+      const normalizedCurrentContent = currentContent.replace(/\r\n/g, '\n')
       for (let i = 0; i < edits.length; i++) {
         const edit = edits[i]
         if (
           edit.old_string !== '' &&
-          !currentContent.includes(edit.old_string)
+          !normalizedCurrentContent.includes(edit.old_string.replace(/\r\n/g, '\n'))
         ) {
           return {
             result: false,
@@ -250,7 +251,7 @@ export const MultiEditTool = {
     // Validate each edit
     for (let i = 0; i < edits.length; i++) {
       const edit = edits[i]
-      if (edit.old_string === edit.new_string) {
+      if (edit.old_string.replace(/\r\n/g, '\n') === edit.new_string.replace(/\r\n/g, '\n')) {
         return {
           result: false,
           errorCode: 3,
@@ -293,7 +294,12 @@ export const MultiEditTool = {
       }
 
       // Apply all edits sequentially
-      let modifiedContent = currentContent
+      let normalizedCurrentContent = currentContent.replace(/\r\n/g, '\n')
+      let changed = false
+      if (normalizedCurrentContent !== currentContent) {
+        changed = true
+      }
+      let modifiedContent = normalizedCurrentContent
       const appliedEdits = []
 
       for (let i = 0; i < edits.length; i++) {
@@ -303,11 +309,14 @@ export const MultiEditTool = {
         try {
           const result = applyContentEdit(
             modifiedContent,
-            old_string,
-            new_string,
+            old_string.replace(/\r\n/g, '\n'),
+            new_string.replace(/\r\n/g, '\n'),
             replace_all,
           )
           modifiedContent = result.newContent
+          if(changed) {
+            modifiedContent = modifiedContent.replace(/\n/g, '\r\n')
+          }
           appliedEdits.push({
             editIndex: i + 1,
             success: true,
