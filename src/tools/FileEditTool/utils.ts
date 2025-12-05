@@ -51,10 +51,6 @@ export function applyEdit(
         'Original and edited file match exactly. Failed to apply edit.',
       )
     }
-    if (changed) {
-      // Restore original line endings if they were changed
-      updatedFile = updatedFile.replace(/\n/g, '\r\n')
-    }
   }
 
   const patch = getPatch({
