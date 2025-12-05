@@ -1,8 +1,9 @@
-import { readdirSync } from 'fs'
+import { readdirSync, readFileSync } from 'fs'
 import { Box, Text } from 'ink'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'path'
 import * as React from 'react'
 import { z } from 'zod'
+import ignore from 'ignore'
 import { FallbackToolUseRejectedMessage } from '@components/FallbackToolUseRejectedMessage'
 import { Tool } from '@tool'
 import { logError } from '@utils/log'
@@ -260,13 +261,44 @@ function printTree(tree: TreeNode[], level = 0, prefix = ''): string {
   return result
 }
 
+// 创建ignore实例并加载.gitignore规则
+function createIgnoreInstance(cwd: string): ignore.Ignore | null {
+  try {
+    const ig = ignore()
+    
+    // 读取并添加项目.gitignore规则
+    const gitignorePath = join(cwd, '.gitignore')
+    try {
+      const gitignoreContent = readFileSync(gitignorePath, 'utf-8')
+      ig.add(gitignoreContent)
+    } catch (error) {
+      // .gitignore文件不存在或无法读取，返回null
+      return null
+    }
+    
+    return ig
+  } catch (error) {
+    logError(`Failed to create ignore instance: ${error}`)
+    return null
+  }
+}
+
 // TODO: Add windows support
 function skip(path: string): boolean {
   if (path !== '.' && basename(path).startsWith('.')) {
     return true
   }
-  if (path.includes(`__pycache__${sep}`)) {
-    return true
+  
+  // 使用ignore库检查路径是否应该被忽略
+  const cwd = getCwd()
+  const ig = createIgnoreInstance(cwd)
+  
+  if (ig) {
+    const relativePath = relative(cwd, path)
+    if (relativePath && relativePath !== '.') {
+      return ig.ignores(relativePath)
+    }
   }
+  
   return false
 }

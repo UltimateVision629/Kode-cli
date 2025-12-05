@@ -116,6 +116,10 @@ Each tool follows a consistent pattern in `src/tools/[ToolName]/`:
 - **Message Context Manager** (`src/utils/messageContextManager.ts`): Intelligent context window handling
 - **Memory Tools** (`src/tools/MemoryReadTool/`, `src/tools/MemoryWriteTool/`): Persistent memory across sessions
 - **Project Context** (`src/context.ts`): Codebase understanding and file relationships
+- **Directory Structure Management**: Smart compression with AI-generated summaries for large directories (>2000 chars)
+  - Full structure saved to `~/.kode/directory-structure/[project-hash]/full-structure.txt`
+  - AI-generated summaries using quick model for fast analysis
+  - Fallback to simple instructions if AI service unavailable
 
 ### Permission System (`src/permissions.ts`)
 **Security-First Tool Access**:
@@ -157,6 +161,18 @@ const description = typeof tool.description === 'function'
 - **Strict Types**: Full TypeScript coverage with strict mode
 - **Zod Schemas**: Runtime validation for all external data
 - **Tool Typing**: Consistent `Tool` interface for all tools
+
+### Directory Structure Management
+**Smart Compression Strategy**: When directory structure exceeds 2000 characters:
+1. **Full Structure Storage**: Complete directory tree saved to `~/.kode/directory-structure/[project-hash]/full-structure.txt`
+2. **AI Summary Generation**: Uses quick model to generate concise directory summary including:
+   - Project type (frontend/backend/full-stack/tool)
+   - Main directory structure (3-5 core directories)
+   - Key files (5-10 important files)
+   - File count statistics
+   - Technology stack inference
+3. **Fallback Mechanism**: If AI service unavailable, provides simple instructions for manual exploration
+4. **Access Methods**: Users can view full structure with `cat ~/.kode/directory-structure/[project-hash]/full-structure.txt` or use `/tools LS` commands
 
 ## Key Files for Understanding the System
 

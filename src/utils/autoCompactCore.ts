@@ -384,7 +384,7 @@ This is a compressed memory of the previous conversation. Use this as context to
 /**
  * 从AssistantMessage中提取文本内容
  */
-function extractTextFromAssistantMessage(response: AssistantMessage): string | null {
+export function extractTextFromAssistantMessage(response: AssistantMessage): string | null {
   const content = response.message.content
   
   if (typeof content === 'string') {
