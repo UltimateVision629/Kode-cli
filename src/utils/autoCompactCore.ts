@@ -275,7 +275,7 @@ async function executeAutoCompact(
  * - Closes session and restarts
  * - On restart, reads memory file and includes it as first user message
  */
-async function executeMemoryCompression(
+export async function executeMemoryCompression(
   messages: Message[],
   toolUseContext: any,
 ): Promise<Message[]> {

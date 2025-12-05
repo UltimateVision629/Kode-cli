@@ -10,6 +10,8 @@ import { getCodeStyle } from '@utils/style'
 import { clearTerminal } from '@utils/terminal'
 import { resetReminderSession } from '@services/systemReminder'
 import { resetFileFreshnessSession } from '@services/fileFreshness'
+import { COMPACT_MODE } from '@constants/config'
+import { executeMemoryCompression } from '@utils/autoCompactCore'
 
 const COMPRESSION_PROMPT = `Please provide a comprehensive summary of our conversation structured as follows:
 
@@ -55,62 +57,85 @@ const compact = {
   ) {
     const messages = getMessagesGetter()()
 
-    const summaryRequest = createUserMessage(COMPRESSION_PROMPT)
+    // 根据COMPACT_MODE选择压缩模式
+    if (COMPACT_MODE === 'memory') {
+      // 使用memory模式压缩
+      const toolUseContext = {
+        options: { tools },
+        abortController,
+        setForkConvoWithMessagesOnTheNextRender,
+      }
+      
+      const compactedMessages = await executeMemoryCompression(messages, toolUseContext)
+      
+      await clearTerminal()
+      getMessagesSetter()([])
+      setForkConvoWithMessagesOnTheNextRender(compactedMessages)
+      getContext.cache.clear?.()
+      getCodeStyle.cache.clear?.()
+      resetFileFreshnessSession()
+      resetReminderSession()
+      
+      return ''
+    } else {
+      // 使用默认的compact模式
+      const summaryRequest = createUserMessage(COMPRESSION_PROMPT)
 
-    const summaryResponse = await queryLLM(
-      normalizeMessagesForAPI([...messages, summaryRequest]),
-      [
-        'You are a helpful AI assistant tasked with creating comprehensive conversation summaries that preserve all essential context for continuing development work.',
-      ],
-      0,
-      tools,
-      abortController.signal,
-      {
-        safeMode: false,
-        model: 'main', // 使用模型指针，让queryLLM统一解析
-        prependCLISysprompt: true,
-      },
-    )
-
-    const content = summaryResponse.message.content
-    const summary =
-      typeof content === 'string'
-        ? content
-        : content.length > 0 && content[0]?.type === 'text'
-          ? content[0].text
-          : null
-
-    if (!summary) {
-      throw new Error(
-        `Failed to generate conversation summary - response did not contain valid text content - ${summaryResponse}`,
+      const summaryResponse = await queryLLM(
+        normalizeMessagesForAPI([...messages, summaryRequest]),
+        [
+          'You are a helpful AI assistant tasked with creating comprehensive conversation summaries that preserve all essential context for continuing development work.',
+        ],
+        0,
+        tools,
+        abortController.signal,
+        {
+          safeMode: false,
+          model: 'main', // 使用模型指针，让queryLLM统一解析
+          prependCLISysprompt: true,
+        },
       )
-    } else if (summary.startsWith(API_ERROR_MESSAGE_PREFIX)) {
-      throw new Error(summary)
+
+      const content = summaryResponse.message.content
+      const summary =
+        typeof content === 'string'
+          ? content
+          : content.length > 0 && content[0]?.type === 'text'
+            ? content[0].text
+            : null
+
+      if (!summary) {
+        throw new Error(
+          `Failed to generate conversation summary - response did not contain valid text content - ${summaryResponse}`,
+        )
+      } else if (summary.startsWith(API_ERROR_MESSAGE_PREFIX)) {
+        throw new Error(summary)
+      }
+
+      summaryResponse.message.usage = {
+        input_tokens: 0,
+        output_tokens: summaryResponse.message.usage.output_tokens,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      }
+
+      await clearTerminal()
+      getMessagesSetter()([])
+      setForkConvoWithMessagesOnTheNextRender([
+        createUserMessage(
+          `Context has been compressed using structured 8-section algorithm. All essential information has been preserved for seamless continuation.`,
+        ),
+        summaryResponse,
+      ])
+      getContext.cache.clear?.()
+      getCodeStyle.cache.clear?.()
+      resetFileFreshnessSession()
+
+      // Reset reminder and file freshness sessions to clean up state
+      resetReminderSession()
+
+      return '' // not used, just for typesafety. TODO: avoid this hack
     }
-
-    summaryResponse.message.usage = {
-      input_tokens: 0,
-      output_tokens: summaryResponse.message.usage.output_tokens,
-      cache_creation_input_tokens: 0,
-      cache_read_input_tokens: 0,
-    }
-
-    await clearTerminal()
-    getMessagesSetter()([])
-    setForkConvoWithMessagesOnTheNextRender([
-      createUserMessage(
-        `Context has been compressed using structured 8-section algorithm. All essential information has been preserved for seamless continuation.`,
-      ),
-      summaryResponse,
-    ])
-    getContext.cache.clear?.()
-    getCodeStyle.cache.clear?.()
-    resetFileFreshnessSession()
-
-    // Reset reminder and file freshness sessions to clean up state
-    resetReminderSession()
-
-    return '' // not used, just for typesafety. TODO: avoid this hack
   },
   userFacingName() {
     return 'compact'
