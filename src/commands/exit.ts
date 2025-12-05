@@ -1,15 +1,54 @@
 import { Command } from '@commands'
 import { COMPACT_MODE } from '@constants/config'
-import { mkdirSync, writeFileSync, openSync, fsyncSync, closeSync } from 'fs'
-import { join } from 'path'
-import { MEMORY_DIR } from '@utils/env'
-import { resolveAgentId } from '@utils/agentStorage'
-import { getExperienceManager } from '@utils/experience'
+import { getMessagesGetter } from '@messages'
+import { generateCompressedMemory } from '@utils/autoCompactCore'
 
 async function rewriteMemory(context: any): Promise<void> {
   try {
     // Get current conversation messages
-    const { getMessagesGetter } = await import('@messages')
+    const messages = getMessagesGetter()()
+    
+    if (messages.length === 0) {
+      console.log('没有会话内容需要保存')
+      return
+    }
+    
+    console.log('正在使用AI生成压缩记忆...')
+    console.log('（这可能需要一些时间，正在使用AI模型分析会话内容）')
+    
+    // 使用公共函数生成压缩记忆
+    const result = await generateCompressedMemory(
+      messages,
+      context,
+      {
+        mode: 'exit',
+        targetRatio: 0.1, // 压缩到10%长度
+        includeExperiences: true
+      }
+    )
+    
+    console.log(`✅ 压缩记忆已保存到: ${result.memoryFilePath}`)
+    console.log(`📊 压缩比例: 10% (目标长度: ${Math.floor(result.summary.length / 10)} 字符)`)
+    
+  } catch (error) {
+    console.error('生成压缩记忆失败:', error)
+    // 如果AI压缩失败，回退到原始方法
+    await fallbackRewriteMemory(context)
+  }
+}
+
+/**
+ * 回退方法：如果AI压缩失败，使用原始方法保存记忆
+ */
+async function fallbackRewriteMemory(context: any): Promise<void> {
+  try {
+    const { mkdirSync, writeFileSync, openSync, fsyncSync, closeSync } = await import('fs')
+    const { join } = await import('path')
+    const { MEMORY_DIR } = await import('@utils/env')
+    const { resolveAgentId } = await import('@utils/agentStorage')
+    const { extractAndSaveExperiences } = await import('@utils/experience')
+    
+    // Get current conversation messages
     const messages = getMessagesGetter()()
     
     // Create memory content from conversation
@@ -45,46 +84,11 @@ async function rewriteMemory(context: any): Promise<void> {
     }
     
     // Extract and save experiences from the session
-    await extractAndSaveExperiences(memoryContent, agentId)
+    await extractAndSaveExperiences(memoryContent, agentId, 'session_exit')
     
-    console.log('Memory rewritten and experiences saved successfully')
+    console.log('✅ 记忆保存和经验提取完成（回退模式）')
   } catch (error) {
-    console.error('Failed to rewrite memory:', error)
-  }
-}
-
-/**
- * 从会话记忆中提取经验并保存
- */
-async function extractAndSaveExperiences(memoryContent: string, agentId: string): Promise<void> {
-  try {
-    const experienceManager = getExperienceManager(agentId)
-    
-    console.log('正在从会话记忆中提取经验...')
-    
-    // 从会话记忆中提取经验（异步调用大模型）
-    const extractedExperiences = await experienceManager.extractExperiencesFromSession(memoryContent)
-    
-    // 合并所有经验
-    const allExperiences = [...extractedExperiences]
-    
-    // 保存经验到数据库
-    if (allExperiences.length > 0) {
-      experienceManager.addExperiences(allExperiences)
-      console.log(`✅ 已添加 ${allExperiences.length} 条经验`)
-      
-      // 显示统计信息
-      const stats = experienceManager.getStats()
-      console.log(`📊 经验数据库: ${stats.totalExperiences} 条经验, 平均价值: ${stats.averageValue}`)
-      
-      // 显示新增的经验摘要
-      console.log('\n新增经验摘要:')
-      extractedExperiences.forEach((exp, index) => {
-        console.log(`${index + 1}. ${exp.content.substring(0, 60)}${exp.content.length > 60 ? '...' : ''}`)
-      })
-    }
-  } catch (error) {
-    console.error('提取和保存经验失败:', error)
+    console.error('回退记忆保存失败:', error)
   }
 }
 

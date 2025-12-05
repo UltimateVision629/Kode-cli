@@ -15,12 +15,13 @@ import { join } from 'path'
 import { homedir } from 'os'
 import { getExperienceManager, extractAndSaveExperiences } from './experience'
 import { resolveAgentId } from './agentStorage'
+import type { AssistantMessage } from '@query'
 
 /**
  * Threshold ratio for triggering automatic context compression
- * When context usage exceeds 70% of the model's limit, auto-compact activates
+ * When context usage exceeds 80% of the model's limit, auto-compact activates
  */
-const AUTO_COMPACT_THRESHOLD_RATIO = 0.7
+const AUTO_COMPACT_THRESHOLD_RATIO = 0.8
 
 /**
  * Compression mode configuration
@@ -90,14 +91,14 @@ Focus on information essential for continuing the conversation effectively, incl
 const MEMORY_COMPRESSION_PROMPT = `Please provide a **detailed conversation memory** that captures **as much necessary information as possible**.
 
 ## Core Information
-- Current project and task being worked on
+- Projects and tasks that have been processed (list chronologically from oldest to newest, keep the most recent three tasks)
 - Key technical decisions and their rationale
 - Important code changes and file modifications
 - Critical issues and their solutions
 
 ## Essential Context
 - Development environment and tools in use
-- Project structure and key components
+- Structure and key components of processed projects and tasks (list chronologically from oldest to newest)
 - User preferences and workflow patterns
 
 ## Next Steps
@@ -212,14 +213,13 @@ async function executeAutoCompact(
     },
   )
 
-  const content = summaryResponse.message.content
-  const summary =
-    typeof content === 'string'
-      ? content
-      : content.length > 0 && content[0]?.type === 'text'
-        ? content[0].text
-        : null
-
+  const summary = extractTextFromAssistantMessage(summaryResponse)
+  
+  // 检查是否是API错误消息
+  if (summaryResponse.isApiErrorMessage) {
+    throw new Error(`Auto-compact failed with API error: ${summary || 'Unknown error'}`)
+  }
+  
   if (!summary) {
     throw new Error(
       'Failed to generate conversation summary - response did not contain valid text content',
@@ -310,18 +310,16 @@ export async function executeMemoryCompression(
       safeMode: false,
       model: 'main',
       prependCLISysprompt: true,
-      max_tokens: targetTokens,
     },
   )
 
-  const content = summaryResponse.message.content
-  const summary =
-    typeof content === 'string'
-      ? content
-      : content.length > 0 && content[0]?.type === 'text'
-        ? content[0].text
-        : null
-
+  const summary = extractTextFromAssistantMessage(summaryResponse)
+  
+  // 检查是否是API错误消息
+  if (summaryResponse.isApiErrorMessage) {
+    throw new Error(`Memory compression failed with API error: ${summary || 'Unknown error'}`)
+  }
+  
   if (!summary) {
     throw new Error(
       'Failed to generate memory summary - response did not contain valid text content',
@@ -381,6 +379,137 @@ This is a compressed memory of the previous conversation. Use this as context to
   
   // Return restart notification
   return [restartMessage]
+}
+
+/**
+ * 从AssistantMessage中提取文本内容
+ */
+function extractTextFromAssistantMessage(response: AssistantMessage): string | null {
+  const content = response.message.content
+  
+  if (typeof content === 'string') {
+    return content
+  } else if (Array.isArray(content)) {
+    // 查找第一个文本块
+    const textBlock = content.find(block => block.type === 'text')
+    if (textBlock && 'text' in textBlock) {
+      return textBlock.text
+    }
+  }
+  
+  return null
+}
+
+/**
+ * 公共记忆生成函数
+ * 使用AI生成压缩记忆，支持不同的保存位置和模式
+ */
+export async function generateCompressedMemory(
+  messages: Message[],
+  toolUseContext: any,
+  options: {
+    mode: 'memory' | 'exit'
+    targetRatio?: number
+    memoryDir?: string
+    memoryFileName?: string
+    includeExperiences?: boolean
+  }
+): Promise<{
+  memoryContent: string
+  memoryFilePath: string
+  summary: string
+}> {
+  const {
+    mode = 'memory',
+    targetRatio = MEMORY_COMPRESSION_CONFIG.targetRatio,
+    memoryDir = mode === 'memory' 
+      ? MEMORY_COMPRESSION_CONFIG.memoryDir 
+      : join(homedir(), '.kode', 'memory', 'agents', resolveAgentId(toolUseContext?.agentId)),
+    memoryFileName = mode === 'memory' 
+      ? MEMORY_COMPRESSION_CONFIG.memoryFile 
+      : 'session_memory.md',
+    includeExperiences = true
+  } = options
+
+  const contextLimit = await getCompressionModelContextLimit()
+  const targetTokens = Math.floor(contextLimit * targetRatio)
+  
+  // 使用memory模式的提示词生成压缩记忆
+  const summaryRequest = createUserMessage(MEMORY_COMPRESSION_PROMPT)
+
+  const summaryResponse = await queryLLM(
+    normalizeMessagesForAPI([...messages, summaryRequest]),
+    [
+      'You are a helpful AI assistant tasked with creating ultra-detailed conversation memories that preserve all information, to the fullest extent possible, for continuing development work.',
+    ],
+    0,
+    toolUseContext.options.tools,
+    toolUseContext.abortController.signal,
+    {
+      safeMode: false,
+      model: 'main',
+      prependCLISysprompt: true,
+    },
+  )
+
+  const summary = extractTextFromAssistantMessage(summaryResponse)
+  
+  // 检查是否是API错误消息
+  if (summaryResponse.isApiErrorMessage) {
+    throw new Error(`Memory compression failed with API error: ${summary || 'Unknown error'}`)
+  }
+  
+  if (!summary) {
+    throw new Error(
+      'Failed to generate memory summary - response did not contain valid text content',
+    )
+  }
+
+  // 构建记忆内容
+  const memoryContent = `# Session Memory
+
+## Summary
+${summary}
+
+## Compression Info
+- Compressed at: ${new Date().toISOString()}
+- Original context length: ${contextLimit} tokens
+- Target compression ratio: ${targetRatio * 100}%
+- Target tokens: ${targetTokens}
+- Mode: ${mode}
+
+## Important Note
+This is a compressed memory of the previous conversation. Use this as context to continue the work seamlessly.`
+
+  // 保存到文件
+  const memoryFilePath = join(memoryDir, memoryFileName)
+  
+  // 确保目录存在
+  if (!existsSync(memoryDir)) {
+    mkdirSync(memoryDir, { recursive: true })
+  }
+  
+  writeFileSync(memoryFilePath, memoryContent, 'utf-8')
+  
+  // 强制刷新到磁盘
+  const fd = openSync(memoryFilePath, 'r')
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+
+  // 提取经验（如果需要）
+  if (includeExperiences) {
+    const agentId = toolUseContext?.agentId ? resolveAgentId(toolUseContext.agentId) : undefined
+    await extractAndSaveExperiencesFromMemory(memoryContent, agentId)
+  }
+
+  return {
+    memoryContent,
+    memoryFilePath,
+    summary
+  }
 }
 
 /**
