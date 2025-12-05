@@ -10,12 +10,31 @@ import { queryLLM } from '@services/claude'
 import { selectAndReadFiles } from './fileRecoveryCore'
 import { addLineNumbers } from './file'
 import { getModelManager } from './model'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
+import { join } from 'path'
+import { homedir } from 'os'
 
 /**
  * Threshold ratio for triggering automatic context compression
  * When context usage exceeds 92% of the model's limit, auto-compact activates
  */
-const AUTO_COMPACT_THRESHOLD_RATIO = 0.92
+const AUTO_COMPACT_THRESHOLD_RATIO = 0.5
+
+/**
+ * Compression mode configuration
+ * - compact: Use original compression method (default)
+ * - memory: Compress context to 10% of max context length, save to file, restart session
+ */
+export type CompressionMode = 'compact' | 'memory'
+
+/**
+ * Memory compression configuration
+ */
+const MEMORY_COMPRESSION_CONFIG = {
+  targetRatio: 0.1, // Compress to 10% of max context length
+  memoryDir: join(homedir(), '.kode', 'memory'),
+  memoryFile: 'session_memory.md'
+}
 
 /**
  * Retrieves the context length for the main model that should execute compression
@@ -66,6 +85,25 @@ Important technical decisions made and their rationale. Alternative approaches c
 
 Focus on information essential for continuing the conversation effectively, including specific details about code, files, errors, and plans.`
 
+const MEMORY_COMPRESSION_PROMPT = `Please provide a **detailed conversation memory** that captures **as much necessary information as possible**.
+
+## Core Information
+- Current project and task being worked on
+- Key technical decisions and their rationale
+- Important code changes and file modifications
+- Critical issues and their solutions
+
+## Essential Context
+- Development environment and tools in use
+- Project structure and key components
+- User preferences and workflow patterns
+
+## Next Steps
+- Immediate priorities and pending tasks
+- Known issues and technical debt
+
+Keep this memory concise, **aiming to maximize the captured information while staying close to 10% of the original context length**. Include all information necessary to continue the conversation effectively.`
+
 /**
  * Calculates context usage thresholds based on the main model's capabilities
  * Uses the main model context length since compression tasks require a capable model
@@ -108,18 +146,26 @@ async function shouldAutoCompact(messages: Message[]): Promise<boolean> {
  *
  * @param messages Current conversation messages
  * @param toolUseContext Execution context with model and tool configuration
+ * @param compressionMode Compression mode to use (compact or memory)
  * @returns Updated messages (compressed if needed) and compression status
  */
 export async function checkAutoCompact(
   messages: Message[],
   toolUseContext: any,
+  compressionMode: CompressionMode = 'compact',
 ): Promise<{ messages: Message[]; wasCompacted: boolean }> {
   if (!(await shouldAutoCompact(messages))) {
     return { messages, wasCompacted: false }
   }
 
   try {
-    const compactedMessages = await executeAutoCompact(messages, toolUseContext)
+    let compactedMessages: Message[]
+    
+    if (compressionMode === 'memory') {
+      compactedMessages = await executeMemoryCompression(messages, toolUseContext)
+    } else {
+      compactedMessages = await executeAutoCompact(messages, toolUseContext)
+    }
 
     return {
       messages: compactedMessages,
@@ -220,4 +266,122 @@ async function executeAutoCompact(
   resetFileFreshnessSession()
 
   return compactedMessages
+}
+
+/**
+ * Executes memory compression mode
+ * - Compresses context to 10% of max context length
+ * - Saves compressed memory to file
+ * - Closes session and restarts
+ * - On restart, reads memory file and includes it as first user message
+ */
+async function executeMemoryCompression(
+  messages: Message[],
+  toolUseContext: any,
+): Promise<Message[]> {
+  const contextLimit = await getCompressionModelContextLimit()
+  const targetTokens = Math.floor(contextLimit * MEMORY_COMPRESSION_CONFIG.targetRatio)
+  
+  const summaryRequest = createUserMessage(MEMORY_COMPRESSION_PROMPT)
+
+  const summaryResponse = await queryLLM(
+    normalizeMessagesForAPI([...messages, summaryRequest]),
+    [
+      'You are a helpful AI assistant tasked with creating ultra-detailed conversation memories that preserve all information, to the fullest extent possible, for continuing development work.',
+    ],
+    0,
+    toolUseContext.options.tools,
+    toolUseContext.abortController.signal,
+    {
+      safeMode: false,
+      model: 'main',
+      prependCLISysprompt: true,
+      max_tokens: targetTokens,
+    },
+  )
+
+  const content = summaryResponse.message.content
+  const summary =
+    typeof content === 'string'
+      ? content
+      : content.length > 0 && content[0]?.type === 'text'
+        ? content[0].text
+        : null
+
+  if (!summary) {
+    throw new Error(
+      'Failed to generate memory summary - response did not contain valid text content',
+    )
+  }
+
+  // Save memory to file
+  const memoryDir = MEMORY_COMPRESSION_CONFIG.memoryDir
+  const memoryFile = join(memoryDir, MEMORY_COMPRESSION_CONFIG.memoryFile)
+  
+  // Ensure directory exists
+  if (!existsSync(memoryDir)) {
+    mkdirSync(memoryDir, { recursive: true })
+  }
+  
+  const memoryContent = `# Session Memory
+
+## Summary
+${summary}
+
+## Compression Info
+- Compressed at: ${new Date().toISOString()}
+- Original context length: ${contextLimit} tokens
+- Target compression ratio: ${MEMORY_COMPRESSION_CONFIG.targetRatio * 100}%
+- Target tokens: ${targetTokens}
+
+## Important Note
+This is a compressed memory of the previous conversation. Use this as context to continue the work seamlessly.`
+  
+  writeFileSync(memoryFile, memoryContent, 'utf-8')
+  
+  // Create restart notification
+  const restartMessage = createUserMessage(
+    `Memory compression completed. Context has been compressed to ${MEMORY_COMPRESSION_CONFIG.targetRatio * 100}% of max context length and saved to memory file.\n\n` +
+    `The session will now restart. When the session restarts, the memory will be loaded as the first user message.\n\n` +
+    `Memory file: ${memoryFile}`
+  )
+  
+  // Clear all state
+  getMessagesSetter()([])
+  getContext.cache.clear?.()
+  getCodeStyle.cache.clear?.()
+  resetFileFreshnessSession()
+  
+  // Return restart notification
+  return [restartMessage]
+}
+
+/**
+ * Loads memory from file if it exists
+ * This should be called when starting a new session in memory mode
+ */
+export function loadMemoryIfExists(): string | null {
+  const memoryFile = join(MEMORY_COMPRESSION_CONFIG.memoryDir, MEMORY_COMPRESSION_CONFIG.memoryFile)
+  
+  if (existsSync(memoryFile)) {
+    try {
+      const memoryContent = readFileSync(memoryFile, 'utf-8')
+      // Optionally delete the memory file after reading to prevent reuse
+      // unlinkSync(memoryFile)
+      return memoryContent
+    } catch (error) {
+      console.error('Failed to read memory file:', error)
+      return null
+    }
+  }
+  
+  return null
+}
+
+/**
+ * Checks if memory file exists
+ */
+export function memoryFileExists(): boolean {
+  const memoryFile = join(MEMORY_COMPRESSION_CONFIG.memoryDir, MEMORY_COMPRESSION_CONFIG.memoryFile)
+  return existsSync(memoryFile)
 }

@@ -177,6 +177,7 @@ export async function* query(
   const { messages: processedMessages, wasCompacted } = await checkAutoCompact(
     messages,
     toolUseContext,
+    "memory"
   )
   if (wasCompacted) {
     messages = processedMessages

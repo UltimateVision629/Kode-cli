@@ -45,7 +45,6 @@
     "publish:release": "node scripts/publish-release.js"
   },
   "dependencies": {
-    "@anthropic-ai/bedrock-sdk": "^0.12.6",
     "@anthropic-ai/sdk": "^0.39.0",
     "@anthropic-ai/vertex-sdk": "^0.7.0",
     "@commander-js/extra-typings": "^13.1.0",
