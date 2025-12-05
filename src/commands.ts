@@ -12,6 +12,7 @@ import listen from './commands/listen'
 import login from './commands/login'
 import logout from './commands/logout'
 import mcp from './commands/mcp'
+import exit from './commands/exit'
 import * as model from './commands/model'
 import modelstatus from './commands/modelstatus'
 import onboarding from './commands/onboarding'
@@ -99,6 +100,7 @@ const COMMANDS = memoize((): Command[] => [
   bug,
   review,
   terminalSetup,
+  exit,
   ...(isAnthropicAuthEnabled() ? [logout, login()] : []),
   ...INTERNAL_ONLY_COMMANDS,
 ])
