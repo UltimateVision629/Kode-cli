@@ -1,6 +1,6 @@
 import { Command } from '@commands'
 import { COMPACT_MODE } from '@constants/config'
-import { mkdirSync, writeFileSync } from 'fs'
+import { mkdirSync, writeFileSync, openSync, fsyncSync, closeSync } from 'fs'
 import { join } from 'path'
 import { MEMORY_DIR } from '@utils/env'
 import { resolveAgentId } from '@utils/agentStorage'
@@ -8,8 +8,8 @@ import { resolveAgentId } from '@utils/agentStorage'
 async function rewriteMemory(context: any): Promise<void> {
   try {
     // Get current conversation messages
-    const { getMessages } = await import('@messages')
-    const messages = getMessages()
+    const { getMessagesGetter } = await import('@messages')
+    const messages = getMessagesGetter()()
     
     // Create memory content from conversation
     const memoryContent = messages
@@ -32,10 +32,18 @@ async function rewriteMemory(context: any): Promise<void> {
     // Create directory if it doesn't exist
     mkdirSync(agentMemoryDir, { recursive: true })
     
-    // Write memory file
+    // Write memory file with fsync to ensure data is flushed to disk
     writeFileSync(memoryFilePath, memoryContent, 'utf-8')
     
-    console.log('Memory rewritten successfully')
+    // Force flush to disk to ensure data is written before exit
+    const fd = openSync(memoryFilePath, 'r')
+    try {
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    
+    console.log('Memory rewritten and flushed to disk successfully')
   } catch (error) {
     console.error('Failed to rewrite memory:', error)
   }

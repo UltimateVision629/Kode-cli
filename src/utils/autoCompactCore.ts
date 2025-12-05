@@ -10,7 +10,7 @@ import { queryLLM } from '@services/claude'
 import { selectAndReadFiles } from './fileRecoveryCore'
 import { addLineNumbers } from './file'
 import { getModelManager } from './model'
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, openSync, fsyncSync, closeSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 
@@ -338,6 +338,14 @@ ${summary}
 This is a compressed memory of the previous conversation. Use this as context to continue the work seamlessly.`
   
   writeFileSync(memoryFile, memoryContent, 'utf-8')
+  
+  // Force flush to disk to ensure data is written before session restart
+  const fd = openSync(memoryFile, 'r')
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
   
   // Create restart notification
   const restartMessage = createUserMessage(
