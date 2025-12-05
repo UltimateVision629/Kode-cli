@@ -44,7 +44,7 @@ async function fallbackRewriteMemory(context: any): Promise<void> {
   try {
     const { mkdirSync, writeFileSync, openSync, fsyncSync, closeSync } = await import('fs')
     const { join } = await import('path')
-    const { MEMORY_DIR } = await import('@utils/env')
+    const { homedir } = await import('os')
     const { resolveAgentId } = await import('@utils/agentStorage')
     const { extractAndSaveExperiences } = await import('@utils/experience')
     
@@ -66,11 +66,13 @@ async function fallbackRewriteMemory(context: any): Promise<void> {
     
     // Get agent ID
     const agentId = resolveAgentId(context?.agentId)
-    const agentMemoryDir = join(MEMORY_DIR, 'agents', agentId)
-    const memoryFilePath = join(agentMemoryDir, 'session_memory.txt')
+    
+    // 统一保存到 ~/.kode/memory/session_memory.md
+    const memoryDir = join(homedir(), '.kode', 'memory')
+    const memoryFilePath = join(memoryDir, 'session_memory.md')
     
     // Create directory if it doesn't exist
-    mkdirSync(agentMemoryDir, { recursive: true })
+    mkdirSync(memoryDir, { recursive: true })
     
     // Write memory file with fsync to ensure data is flushed to disk
     writeFileSync(memoryFilePath, memoryContent, 'utf-8')
@@ -87,6 +89,7 @@ async function fallbackRewriteMemory(context: any): Promise<void> {
     await extractAndSaveExperiences(memoryContent, agentId, 'session_exit')
     
     console.log('✅ 记忆保存和经验提取完成（回退模式）')
+    console.log(`✅ 记忆已保存到: ${memoryFilePath}`)
   } catch (error) {
     console.error('回退记忆保存失败:', error)
   }

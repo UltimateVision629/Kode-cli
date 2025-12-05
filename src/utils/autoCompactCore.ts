@@ -422,12 +422,8 @@ export async function generateCompressedMemory(
   const {
     mode = 'memory',
     targetRatio = MEMORY_COMPRESSION_CONFIG.targetRatio,
-    memoryDir = mode === 'memory' 
-      ? MEMORY_COMPRESSION_CONFIG.memoryDir 
-      : join(homedir(), '.kode', 'memory', 'agents', resolveAgentId(toolUseContext?.agentId)),
-    memoryFileName = mode === 'memory' 
-      ? MEMORY_COMPRESSION_CONFIG.memoryFile 
-      : 'session_memory.md',
+    memoryDir = MEMORY_COMPRESSION_CONFIG.memoryDir, // 统一使用同一个路径
+    memoryFileName = MEMORY_COMPRESSION_CONFIG.memoryFile, // 统一使用同一个文件名
     includeExperiences = true
   } = options
 
@@ -515,6 +511,8 @@ This is a compressed memory of the previous conversation. Use this as context to
 /**
  * Loads memory from file if it exists
  * This should be called when starting a new session in memory mode
+ * 
+ * Unified memory path: ~/.kode/memory/session_memory.md
  */
 export function loadMemoryIfExists(): string | null {
   const memoryFile = join(MEMORY_COMPRESSION_CONFIG.memoryDir, MEMORY_COMPRESSION_CONFIG.memoryFile)
@@ -522,8 +520,7 @@ export function loadMemoryIfExists(): string | null {
   if (existsSync(memoryFile)) {
     try {
       const memoryContent = readFileSync(memoryFile, 'utf-8')
-      // Optionally delete the memory file after reading to prevent reuse
-      // unlinkSync(memoryFile)
+      console.log(`✅ Loaded memory from: ${memoryFile}`)
       return memoryContent
     } catch (error) {
       console.error('Failed to read memory file:', error)
