@@ -17,7 +17,7 @@ import {
 } from '@services/claude'
 import { emitReminderEvent } from '@services/systemReminder'
 import { all } from '@utils/generators'
-import { logError } from '@utils/log'
+import { logError, logToolCallSuccess, logToolCallFailure } from '@utils/log'
 import {
   debug as debugLogger,
   markPhase,
@@ -559,6 +559,7 @@ async function* checkPermissionsAndCallTool(
 ): AsyncGenerator<UserMessage | ProgressMessage, void> {
   // Validate input types with zod
   // (surprisingly, the model is not great at generating valid input)
+  const startTime = Date.now()
   const isValidInput = tool.inputSchema.safeParse(input)
   if (!isValidInput.success) {
     // Create a more helpful error message for common cases
@@ -623,6 +624,14 @@ async function* checkPermissionsAndCallTool(
     for await (const result of generator) {
       switch (result.type) {
         case 'result':
+          logToolCallSuccess({                                                                                                                   
+            toolName: tool.name,                                                                                                                 
+            input: normalizedInput,                                                                                                              
+            output: result.data,                                                                                                                 
+            duration: Date.now() - startTime,                                                                                                    
+            agentId: context.agentId,                                                                                                            
+            messageId: toolUseID,                                                                                                                
+          })
           
           yield createUserMessage(
             [
@@ -653,6 +662,14 @@ async function* checkPermissionsAndCallTool(
   } catch (error) {
     const content = formatError(error)
     logError(error)
+    logToolCallFailure({                                                                                                                   
+      toolName: tool.name,                                                                                                                 
+      input: normalizedInput,                                                                                                              
+      error: error instanceof Error ? error.message : String(error),                                                                       
+      duration: Date.now() - startTime,                                                                                                    
+      agentId: context.agentId,                                                                                                            
+      messageId: toolUseID,                                                                                                                
+    })
     
     yield createUserMessage([
       {

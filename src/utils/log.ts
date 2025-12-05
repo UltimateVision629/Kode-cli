@@ -65,6 +65,7 @@ export const CACHE_PATHS = {
   messages: () => join(paths.cache, getProjectDir(process.cwd()), 'messages'),
   mcpLogs: (serverName: string) =>
     join(paths.cache, getProjectDir(process.cwd()), `mcp-logs-${serverName}`),
+  toolLogs: () => join(paths.cache, getProjectDir(process.cwd()), 'tool-logs'),
 }
 
 export function dateToFilename(date: Date): string {
@@ -417,4 +418,110 @@ export function logMCPError(serverName: string, error: unknown): void {
   } catch {
     // Silently fail
   }
+}
+
+export interface ToolCallLogEntry {
+  toolName: string
+  input: any
+  output?: any
+  error?: string
+  duration: number
+  timestamp: string
+  sessionId: string
+  cwd: string
+  userType?: string
+  version: string
+  agentId?: string
+  messageId?: string
+}
+
+
+// 工具调用日志路径配置 - 使用 ~/.kode/tool_call 目录
+
+export function getToolCallLogsDir(): string {
+  const homedir = require('os').homedir()
+  return join(homedir, '.kode', 'tool_call')
+}
+
+export function getToolSuccessLogPath(): string {
+  const toolLogsDir = getToolCallLogsDir()
+  if (!existsSync(toolLogsDir)) {
+    mkdirSync(toolLogsDir, { recursive: true })
+  }
+  return join(toolLogsDir, 'tool-success.log')
+}
+
+export function getToolFailureLogPath(): string {
+  const toolLogsDir = getToolCallLogsDir()
+  if (!existsSync(toolLogsDir)) {
+    mkdirSync(toolLogsDir, { recursive: true })
+  }
+  return join(toolLogsDir, 'tool-failure.log')
+}
+
+
+export function logToolCallSuccess(entry: Omit<ToolCallLogEntry, 'timestamp' | 'sessionId' | 'cwd' | 'userType' | 'version'>): void {
+  if (process.env.USER_TYPE === 'external') {
+    return
+  }
+
+  const logEntry: ToolCallLogEntry = {
+    ...entry,
+    timestamp: new Date().toISOString(),
+    sessionId: SESSION_ID,
+    cwd: process.cwd(),
+    userType: process.env.USER_TYPE,
+    version: MACRO.VERSION,
+  }
+
+  const logPath = getToolSuccessLogPath()
+  const dir = dirname(logPath)
+  if (!safeMkdir(dir)) {
+    return
+  }
+
+  // Create file with empty array if it doesn't exist
+  if (!existsSync(logPath) && !safeWriteFile(logPath, '[]')) {
+    return
+  }
+
+  const entries = readLog(logPath)
+  entries.push(logEntry)
+  
+  // Keep only last 1000 entries to prevent file from growing too large
+  const trimmedEntries = entries.slice(-1000)
+  safeWriteFile(logPath, JSON.stringify(trimmedEntries, null, 2))
+}
+
+export function logToolCallFailure(entry: Omit<ToolCallLogEntry, 'timestamp' | 'sessionId' | 'cwd' | 'userType' | 'version'>): void {
+  if (process.env.USER_TYPE === 'external') {
+    return
+  }
+
+  const logEntry: ToolCallLogEntry = {
+    ...entry,
+    timestamp: new Date().toISOString(),
+    sessionId: SESSION_ID,
+    cwd: process.cwd(),
+    userType: process.env.USER_TYPE,
+    version: MACRO.VERSION,
+  }
+
+  const logPath = getToolFailureLogPath()
+  const dir = dirname(logPath)
+  if (!safeMkdir(dir)) {
+    return
+  }
+
+  // Create file with empty array if it doesn't exist
+  if (!existsSync(logPath) && !safeWriteFile(logPath, '[]')) {
+    return
+  }
+
+  const entries = readLog(logPath)
+  entries.push(logEntry)
+  
+  // Keep only last 1000 entries to prevent file from growing too large
+  const trimmedEntries = entries.slice(-1000)
+  safeWriteFile(logPath, JSON.stringify(trimmedEntries, null, 2))
 }
