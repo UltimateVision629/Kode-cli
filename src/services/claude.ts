@@ -162,9 +162,45 @@ class KodeContextManager {
 
   public getKodeContext(): string {
     if (!this.cacheInitialized) {
-      // 如果未初始化，异步初始化但立即返回空字符串
-      this.initialize().catch(console.warn)
-      return ''
+      // 如果未初始化，尝试同步初始化，如果失败则返回空字符串
+      try {
+        // 尝试同步获取项目文档，避免异步问题
+        const cwd = process.cwd()
+        const fs = require('fs')
+        const path = require('path')
+        
+        const codeContextPath = path.join(cwd, 'AGENTS.md')
+        const claudePath = path.join(cwd, 'CLAUDE.md')
+        
+        const docs = []
+        
+        // 尝试读取 AGENTS.md
+        if (fs.existsSync(codeContextPath)) {
+          try {
+            const content = fs.readFileSync(codeContextPath, 'utf-8')
+            docs.push(`# AGENTS.md\n\n${content}`)
+          } catch (e) {
+            console.warn('Failed to read AGENTS.md:', e)
+          }
+        }
+        
+        // 尝试读取 CLAUDE.md
+        if (fs.existsSync(claudePath)) {
+          try {
+            const content = fs.readFileSync(claudePath, 'utf-8')
+            docs.push(`# CLAUDE.md\n\n${content}`)
+          } catch (e) {
+            console.warn('Failed to read CLAUDE.md:', e)
+          }
+        }
+        
+        this.projectDocsCache = docs.length > 0 ? docs.join('\n\n---\n\n') : ''
+        this.cacheInitialized = true
+      } catch (error) {
+        console.warn('[KodeContext] Failed to load project docs synchronously:', error)
+        this.projectDocsCache = ''
+        this.cacheInitialized = true
+      }
     }
     return this.projectDocsCache
   }
@@ -179,8 +215,8 @@ class KodeContextManager {
 // 导出函数保持向后兼容
 const kodeContextManager = KodeContextManager.getInstance()
 
-// 在模块加载时异步初始化
-kodeContextManager.initialize().catch(console.warn)
+// 延迟初始化 - 避免模块加载时的循环依赖
+// 不再在模块加载时自动初始化，而是在首次使用时初始化
 
 export const generateKodeContext = (): string => {
   return kodeContextManager.getKodeContext()

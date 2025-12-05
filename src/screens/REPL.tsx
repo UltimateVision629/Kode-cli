@@ -61,6 +61,7 @@ import {
   reorderMessages,
   extractTag,
   createAssistantMessage,
+  createUserMessage,
 } from '@utils/messages'
 import { getModelManager, ModelManager } from '@utils/model'
 import { clearTerminal, updateTerminalTitle } from '@utils/terminal'
@@ -69,6 +70,7 @@ import { getMaxThinkingTokens } from '@utils/thinking'
 import { getOriginalCwd } from '@utils/state'
 import { handleHashCommand } from '@commands/terminalSetup'
 import { debug as debugLogger } from '@utils/debugLogger'
+import { loadMemoryIfExists } from '@utils/autoCompactCore'
 
 type Props = {
   commands: Command[]
@@ -139,7 +141,20 @@ export function REPL({
   const [toolUseConfirm, setToolUseConfirm] = useState<ToolUseConfirm | null>(
     null,
   )
-  const [messages, setMessages] = useState<MessageType[]>(initialMessages ?? [])
+  const [messages, setMessages] = useState<MessageType[]>(() => {
+    // Load memory if exists and add to initial messages
+    const memoryContent = loadMemoryIfExists()
+    const baseMessages = initialMessages ?? []
+    
+    if (memoryContent) {
+      // Memory is loaded but not shown as user message
+      // It will be available in the context for the AI to use
+      console.log('Memory loaded from previous session')
+      return baseMessages
+    }
+    
+    return baseMessages
+  })
   const [inputValue, setInputValue] = useState('')
   const [inputMode, setInputMode] = useState<'bash' | 'prompt' | 'koding'>(
     'prompt',

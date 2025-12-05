@@ -18,6 +18,7 @@ import { getModelManager } from './utils/model'
 import { lastX } from './utils/generators'
 import { getGitEmail } from './utils/user'
 import { PROJECT_FILE } from './constants/product'
+import { loadMemoryIfExists } from './utils/autoCompactCore'
 /**
  * Locate AGENTS.md and CLAUDE.md files for backward compatibility with
  * existing documentation workflows.
@@ -214,13 +215,14 @@ export const getContext = memoize(
     const codeStyle = getCodeStyle()
     const projectConfig = getCurrentProjectConfig()
     const dontCrawl = projectConfig.dontCrawlDirectory
-    const [gitStatus, directoryStructure, claudeFiles, readme, projectDocs] =
+    const [gitStatus, directoryStructure, claudeFiles, readme, projectDocs, memoryContent] =
       await Promise.all([
         getGitStatus(),
         dontCrawl ? Promise.resolve('') : getDirectoryStructure(),
         dontCrawl ? Promise.resolve('') : getClaudeFiles(),
         getReadme(),
         getProjectDocs(),
+        Promise.resolve(loadMemoryIfExists()), // Load memory if exists
       ])
     return {
       ...projectConfig.context,
@@ -230,6 +232,7 @@ export const getContext = memoize(
       ...(claudeFiles ? { claudeFiles } : {}),
       ...(readme ? { readme } : {}),
       ...(projectDocs ? { projectDocs } : {}),
+      ...(memoryContent ? { sessionMemory: memoryContent } : {}),
     }
   },
 )
