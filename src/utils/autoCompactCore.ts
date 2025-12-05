@@ -16,9 +16,9 @@ import { homedir } from 'os'
 
 /**
  * Threshold ratio for triggering automatic context compression
- * When context usage exceeds 92% of the model's limit, auto-compact activates
+ * When context usage exceeds 70% of the model's limit, auto-compact activates
  */
-const AUTO_COMPACT_THRESHOLD_RATIO = 0.5
+const AUTO_COMPACT_THRESHOLD_RATIO = 0.7
 
 /**
  * Compression mode configuration
