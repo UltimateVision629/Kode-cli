@@ -40,6 +40,7 @@ import { createToolExecutionController } from '@utils/toolExecutionController'
 import { BashTool } from '@tools/BashTool/BashTool'
 import { getCwd } from './utils/state'
 import { checkAutoCompact } from './utils/autoCompactCore'
+import {COMPACT_MODE} from './constants/config'
 
 // Extended ToolUseContext for query functions
 interface ExtendedToolUseContext extends ToolUseContext {
@@ -177,7 +178,7 @@ export async function* query(
   const { messages: processedMessages, wasCompacted } = await checkAutoCompact(
     messages,
     toolUseContext,
-    "memory"
+    COMPACT_MODE
   )
   if (wasCompacted) {
     messages = processedMessages

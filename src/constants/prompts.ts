@@ -6,6 +6,7 @@ import {
 } from '@utils/messages'
 import { getCwd } from '@utils/state'
 import { PRODUCT_NAME, PROJECT_FILE, PRODUCT_COMMAND } from './product'
+import { COMPACT_MODE } from './config'
 import { BashTool } from '@tools/BashTool/BashTool'
 import { MACRO } from './macros'
 
@@ -37,6 +38,7 @@ ${PRODUCT_NAME} supports two compression modes for managing long conversations:
 2. **Memory Mode**: Compresses context to 10% of maximum context length, saves it to a file, and restarts the session. When the session restarts, the memory is loaded as the first user message with a note indicating it's compressed memory.
 
 When memory mode is enabled, you will receive compressed conversation summaries that preserve only the most essential information. Use these summaries as context to continue work seamlessly across session restarts.
+The currently enabled COMPACT_MODE is: ${COMPACT_MODE}
 
 # Task Management
 You have access to the TodoWrite tools to help you manage and plan tasks. Use these tools VERY frequently to ensure that you are tracking your tasks and giving the user visibility into your progress.
