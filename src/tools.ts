@@ -19,6 +19,7 @@ import { TodoWriteTool } from './tools/TodoWriteTool/TodoWriteTool'
 import { WebSearchTool } from './tools/WebSearchTool/WebSearchTool'
 import { URLFetcherTool } from './tools/URLFetcherTool/URLFetcherTool'
 import { CalculatorTool } from './tools/CalculatorTool/CalculatorTool'
+import { PDFTool } from './tools/PDFTool/PDFTool'
 import { getMCPTools } from './services/mcpClient'
 import { memoize } from 'lodash-es'
 
@@ -44,6 +45,7 @@ export const getAllTools = (): Tool[] => {
     WebSearchTool as unknown as Tool,
     URLFetcherTool as unknown as Tool,
     CalculatorTool as unknown as Tool,
+    PDFTool as unknown as Tool,
     ...ANT_ONLY_TOOLS,
   ]
 }
