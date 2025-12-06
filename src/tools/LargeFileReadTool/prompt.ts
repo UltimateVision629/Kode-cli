@@ -139,34 +139,34 @@ For HUGE files (>${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens):
 ## Examples for HUGE Files
 
 1. Read specific lines from a huge log file:
-   ```
+   \`\`\`
    action: "read_section"
    file_path: "/var/log/huge.log"
    section_start: 1000000
    section_end: 1000100
-   ```
+   \`\`\`
 
 2. Extract specific pages from a huge PDF:
-   ```
+   \`\`\`
    action: "pdf_text"
    file_path: "/docs/huge-manual.pdf"
    page_range: "1-10"
    max_chars: 10000
-   ```
+   \`\`\`
 
 3. Get metadata from a huge PDF:
-   ```
+   \`\`\`
    action: "pdf_metadata"
    file_path: "/docs/huge-manual.pdf"
-   ```
+   \`\`\`
 
 4. Read middle section of a huge code file:
-   ```
+   \`\`\`
    action: "read_section"
    file_path: "/src/huge-dataset.csv"
    section_start: 50000
    section_end: 50100
-   ```
+   \`\`\`
 
 ## Technical Limits
 
