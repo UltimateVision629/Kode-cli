@@ -27,11 +27,17 @@ Use this tool when:
 - You want to analyze specific aspects of a large file
 - You need to read only a portion of a large file
 - You need to extract text or metadata from PDF files
+- You need to read specific sections of HUGE files (even over ${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens)
 
 Avoid using for:
 - Small files (under ${MAX_REGULAR_FILE_TOKENS.toLocaleString()} tokens - use regular FileRead tool instead)
-- Files larger than ${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens (cannot be processed)
-- Binary files or non-text content (except PDFs)`
+- Binary files or non-text content (except PDFs)
+
+Special handling for HUGE files (>${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens):
+- Use "read_section" action to read specific portions of text files
+- Use "pdf_text" with "page_range" parameter to extract specific PDF pages
+- Use "pdf_metadata" or "pdf_pages" for lightweight PDF info
+- "summarize" and "analyze" actions are limited to files under ${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens`
 
 const MAX_LINES_PER_CHUNK = LARGE_FILE_CONFIG.MAX_LINES_PER_CHUNK
 const DEFAULT_MAX_CHARS = LARGE_FILE_CONFIG.DEFAULT_MAX_CHARS
@@ -61,14 +67,36 @@ You can perform three main actions:
 
 - **Regular FileRead tool**: Up to ${MAX_REGULAR_FILE_SIZE_KB}KB (${LARGE_FILE_CONFIG.MAX_REGULAR_FILE_SIZE / 1024 / 1024}MB)
 - **Large File Read tool**: ${MAX_REGULAR_FILE_SIZE_KB}KB to ${MAX_LARGE_FILE_SIZE_MB}MB
-- **Too large**: Over ${MAX_LARGE_FILE_SIZE_MB}MB (cannot be processed)
+- **HUGE files**: Over ${MAX_LARGE_FILE_SIZE_MB}MB (partial reading only)
+
+## Token-based Classification
+
+- **Small files**: Under ${MAX_REGULAR_FILE_TOKENS.toLocaleString()} tokens (use regular FileRead tool)
+- **Large files**: ${MAX_REGULAR_FILE_TOKENS.toLocaleString()} to ${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens (full support)
+- **HUGE files**: Over ${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens (partial reading only)
+
+For HUGE files (>${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens):
+- ✅ **read_section**: Read specific portions of text files
+- ✅ **pdf_text with page_range**: Extract specific PDF pages  
+- ✅ **pdf_metadata**: Get PDF metadata (lightweight)
+- ✅ **pdf_pages**: Get PDF page info (lightweight)
+- ❌ **summarize**: Not available (file too large)
+- ❌ **analyze**: Not available (file too large)
+- ❌ **pdf_text without page_range**: Not available (use page_range)
 
 ## Best Practices
 
+### For Large Files (${MAX_REGULAR_FILE_TOKENS.toLocaleString()} - ${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens)
 1. **For initial exploration**: Use "summarize" action first
 2. **For specific questions**: Use "analyze" with a clear query
 3. **For detailed examination**: Use "read_section" with line numbers
 4. **Combine approaches**: Start with summary, then analyze specific parts
+
+### For HUGE Files (>${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens)
+1. **For text files**: Use "read_section" with specific line numbers
+2. **For PDF files**: Use "pdf_text" with "page_range" parameter
+3. **For metadata**: Use "pdf_metadata" or "pdf_pages" for lightweight info
+4. **Start small**: Read small sections first, then expand if needed
 
 ## Parameters
 
@@ -104,9 +132,41 @@ You can perform three main actions:
 ## Error Handling
 
 - If file is too small: Suggest using regular FileRead tool
-- If file is too large: Cannot process (over ${MAX_LARGE_FILE_SIZE_MB}MB)
+- If file is too large for summarize/analyze: Suggest using read_section or partial extraction
 - If parameters invalid: Provide clear error message
 - If AI service unavailable: Fall back to basic analysis
+
+## Examples for HUGE Files
+
+1. Read specific lines from a huge log file:
+   ```
+   action: "read_section"
+   file_path: "/var/log/huge.log"
+   section_start: 1000000
+   section_end: 1000100
+   ```
+
+2. Extract specific pages from a huge PDF:
+   ```
+   action: "pdf_text"
+   file_path: "/docs/huge-manual.pdf"
+   page_range: "1-10"
+   max_chars: 10000
+   ```
+
+3. Get metadata from a huge PDF:
+   ```
+   action: "pdf_metadata"
+   file_path: "/docs/huge-manual.pdf"
+   ```
+
+4. Read middle section of a huge code file:
+   ```
+   action: "read_section"
+   file_path: "/src/huge-dataset.csv"
+   section_start: 50000
+   section_end: 50100
+   ```
 
 ## Technical Limits
 

@@ -196,11 +196,19 @@ export const LargeFileReadTool = {
         }
       }
 
-      // Check if PDF is too large even for large file tool (over 100k tokens)
-      if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
+      // For PDF files, check size limits based on action
+      // For pdf_text action with page_range, allow larger files (partial extraction)
+      // For pdf_metadata and pdf_pages actions, also allow larger files (they only read metadata)
+      if (action === 'pdf_text' && page_range) {
+        // Allow partial extraction even for very large PDFs
+        // Size limit is handled by MAX_PDF_SIZE (10MB)
+      } else if (action === 'pdf_metadata' || action === 'pdf_pages') {
+        // Metadata and page info actions are lightweight, allow for large files
+        // Size limit is handled by MAX_PDF_SIZE (10MB)
+      } else if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
         return {
           result: false,
-          message: `PDF file (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file reading.`,
+          message: `PDF file (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for full PDF text extraction. Use pdf_text action with page_range parameter to extract specific pages, or pdf_metadata/pdf_pages for lightweight info.`,
         }
       }
       
@@ -225,11 +233,15 @@ export const LargeFileReadTool = {
         }
       }
 
-      // Check if file is too large even for large file tool (over 100k tokens)
-      if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
-        return {
-          result: false,
-          message: `File (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file reading.`,
+      // For read_section action, allow any size file (even over 1M tokens)
+      // Only check size limits for summarize and analyze actions
+      if (action !== 'read_section') {
+        // Check if file is too large even for large file tool (over 1M tokens)
+        if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
+          return {
+            result: false,
+            message: `File (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file analysis. Use read_section action to read specific portions.`,
+          }
         }
       }
 
