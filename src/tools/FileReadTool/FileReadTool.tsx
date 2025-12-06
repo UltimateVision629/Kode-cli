@@ -25,9 +25,16 @@ import {
 import { DESCRIPTION, PROMPT } from './prompt'
 import { hasReadPermission } from '@utils/permissions/filesystem'
 import { secureFileService } from '@utils/secureFile'
+import { LARGE_FILE_CONFIG } from '@constants/config'
 
 const MAX_LINES_TO_RENDER = 5
 const MAX_OUTPUT_SIZE = 0.25 * 1024 * 1024 // 0.25MB in bytes
+
+// Token-based thresholds
+const MAX_REGULAR_FILE_TOKENS = LARGE_FILE_CONFIG.MAX_REGULAR_FILE_TOKENS // 20k tokens
+const MAX_LARGE_FILE_TOKENS = LARGE_FILE_CONFIG.MAX_LARGE_FILE_TOKENS // 100k tokens
+const TOKEN_ESTIMATION_RATIO = LARGE_FILE_CONFIG.TOKEN_ESTIMATION_RATIO
+const MIN_CHARS_FOR_TOKEN_ESTIMATION = LARGE_FILE_CONFIG.MIN_CHARS_FOR_TOKEN_ESTIMATION
 
 // Common image extensions
 const IMAGE_EXTENSIONS = new Set([
@@ -177,6 +184,29 @@ export const FileReadTool = {
           meta: { fileSize },
         }
       }
+
+      // For text files, also check token count
+      // Skip PDF files - they have their own tool
+      if (!fullFilePath.toLowerCase().endsWith('.pdf')) {
+        // Estimate token count for text files
+        const estimatedTokens = await estimateFileTokenCount(fullFilePath)
+        
+        // Check if file is too large for regular file tool (over 20k tokens)
+        if (estimatedTokens > MAX_REGULAR_FILE_TOKENS) {
+          // Check if file is too large even for large file tool (over 100k tokens)
+          if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
+            return {
+              result: false,
+              message: `File (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file reading.`,
+            }
+          }
+          
+          return {
+            result: false,
+            message: `File (estimated ${estimatedTokens.toLocaleString()} tokens) is too large for regular FileRead tool. Use the LargeFileRead tool with summarize, analyze, or read_section actions instead.`,
+          }
+        }
+      }
     }
 
     return { result: true }
@@ -290,6 +320,36 @@ export const FileReadTool = {
 const formatFileSizeError = (sizeInBytes: number) =>
   `File content (${Math.round(sizeInBytes / 1024)}KB) exceeds maximum allowed size (${Math.round(MAX_OUTPUT_SIZE / 1024)}KB). Please use offset and limit parameters to read specific portions of the file, or use the GrepTool to search for specific content.`
 
+// Helper function to estimate token count from text
+function estimateTokenCount(text: string): number {
+  if (!text || text.length < MIN_CHARS_FOR_TOKEN_ESTIMATION) {
+    return Math.ceil(text.length * TOKEN_ESTIMATION_RATIO)
+  }
+  
+  // Simple token estimation based on characters
+  // For English text, average is about 0.75 tokens per character
+  // This is a rough estimate - actual tokenization depends on the model
+  const estimatedTokens = Math.ceil(text.length * TOKEN_ESTIMATION_RATIO)
+  return estimatedTokens
+}
+
+// Helper function to estimate token count from file content
+async function estimateFileTokenCount(filePath: string): Promise<number> {
+  try {
+    // For text files, read a sample to estimate
+    const { content } = readTextContent(
+      filePath,
+      0,
+      Math.min(1000, LARGE_FILE_CONFIG.MAX_LINES_PER_CHUNK)
+    )
+    
+    return estimateTokenCount(content)
+  } catch (error) {
+    logError(error)
+    return 0
+  }
+}
+
 function createImageResponse(
   buffer: Buffer,
   ext: string,
@@ -316,7 +376,7 @@ async function readImage(
   try {
     const stats = statSync(filePath)
     const sharp = (
-      (await import('sharp')) as unknown as { default: typeof import('sharp') }
+      (await import('sharp')) as unknown as { default: any }
     ).default
     
     // Use secure file service to read the file

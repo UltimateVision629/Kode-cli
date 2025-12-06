@@ -13,9 +13,16 @@ import { recordFileRead } from '@services/fileFreshness'
 import { DESCRIPTION, PROMPT } from './prompt'
 import { hasReadPermission } from '@utils/permissions/filesystem'
 import { secureFileService } from '@utils/secureFile'
+import { LARGE_FILE_CONFIG } from '@constants/config'
 
 const MAX_OUTPUT_SIZE = 0.5 * 1024 * 1024 // 0.5MB in bytes for PDF text extraction
 const MAX_PDF_SIZE = 10 * 1024 * 1024 // 10MB max PDF file size
+
+// Token-based thresholds
+const MAX_REGULAR_FILE_TOKENS = LARGE_FILE_CONFIG.MAX_REGULAR_FILE_TOKENS // 20k tokens
+const MAX_LARGE_FILE_TOKENS = LARGE_FILE_CONFIG.MAX_LARGE_FILE_TOKENS // 100k tokens
+const TOKEN_ESTIMATION_RATIO = LARGE_FILE_CONFIG.TOKEN_ESTIMATION_RATIO
+const MIN_CHARS_FOR_TOKEN_ESTIMATION = LARGE_FILE_CONFIG.MIN_CHARS_FOR_TOKEN_ESTIMATION
 
 const inputSchema = z.strictObject({
   file_path: z.string().describe('The absolute path to the PDF file to read'),
@@ -176,6 +183,25 @@ export const PDFTool = {
       return {
         result: false,
         message: `PDF file (${Math.round(fileSize / 1024 / 1024)}MB) exceeds maximum allowed size (${MAX_PDF_SIZE / 1024 / 1024}MB).`,
+      }
+    }
+
+    // Estimate token count for PDF files
+    const estimatedTokens = await estimatePDFTokenCount(fullFilePath)
+    
+    // Check if PDF is too large for regular PDF tool (over 20k tokens)
+    if (estimatedTokens > MAX_REGULAR_FILE_TOKENS) {
+      // Check if PDF is too large even for large file tool (over 100k tokens)
+      if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
+        return {
+          result: false,
+          message: `PDF file (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file reading.`,
+        }
+      }
+      
+      return {
+        result: false,
+        message: `PDF file (estimated ${estimatedTokens.toLocaleString()} tokens) is too large for regular PDFRead tool. Use the LargeFileRead tool with pdf_text, pdf_metadata, or pdf_pages actions instead.`,
       }
     }
 
@@ -424,4 +450,47 @@ function parsePageRange(pageRange: string): number[] {
 function relative(base: string, target: string) {
   const path = require('node:path')
   return path.relative(base, target)
+}
+
+// Helper function to estimate token count from text
+function estimateTokenCount(text: string): number {
+  if (!text || text.length < MIN_CHARS_FOR_TOKEN_ESTIMATION) {
+    return Math.ceil(text.length * TOKEN_ESTIMATION_RATIO)
+  }
+  
+  // Simple token estimation based on characters
+  // For English text, average is about 0.75 tokens per character
+  // This is a rough estimate - actual tokenization depends on the model
+  const estimatedTokens = Math.ceil(text.length * TOKEN_ESTIMATION_RATIO)
+  return estimatedTokens
+}
+
+// Helper function to estimate token count from PDF file content
+async function estimatePDFTokenCount(filePath: string): Promise<number> {
+  try {
+    // For PDF files, we need to extract text first
+    const pdfParseModule = await import('pdf-parse')
+    const { PDFParse } = pdfParseModule
+    
+    const fileReadResult = secureFileService.safeReadFile(filePath, {
+      encoding: 'buffer' as BufferEncoding,
+      maxFileSize: MAX_PDF_SIZE,
+      allowedExtensions: ['.pdf'],
+      checkFileExtension: true
+    })
+    
+    if (!fileReadResult.success) {
+      return 0
+    }
+    
+    const pdfBuffer = fileReadResult.content as Buffer
+    const parser = new PDFParse({ data: pdfBuffer })
+    const result = await parser.getText({ max: 10000 } as any) // Sample first 10k chars
+    await parser.destroy()
+    
+    return estimateTokenCount(result.text || '')
+  } catch (error) {
+    logError(error)
+    return 0
+  }
 }
