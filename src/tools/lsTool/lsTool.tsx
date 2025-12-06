@@ -20,8 +20,22 @@ const inputSchema = z.strictObject({
   path: z
     .string()
     .describe(
-      'The absolute path to the directory to list (must be absolute, not relative)',
+      'The absolute path to the directory to list (must be absolute, not relative). For large directories, specify a subdirectory path instead of root.',
     ),
+  limit: z
+    .number()
+    .optional()
+    .default(100)
+    .describe('Maximum number of items to return (default: 100). Use for pagination.'),
+  offset: z
+    .number()
+    .optional()
+    .default(0)
+    .describe('Number of items to skip (default: 0). Use for pagination.'),
+  pattern: z
+    .string()
+    .optional()
+    .describe('Optional glob pattern to filter files (e.g., "*.js", "src/**/*.ts"). Use for searching specific files.'),
 })
 
 // TODO: Kill this tool and use bash instead
@@ -97,34 +111,57 @@ export const LSTool = {
       </Box>
     )
   },
-  async *call({ path }, { abortController }) {
+  async *call({ path, limit = 100, offset = 0, pattern }, { abortController }) {
     const fullFilePath = isAbsolute(path) ? path : resolve(getCwd(), path)
     const result = listDirectory(
       fullFilePath,
       getCwd(),
       abortController.signal,
     ).sort()
+    
+    // Apply pattern filtering if provided
+    let filteredResult = result
+    if (pattern) {
+      const minimatch = await import('minimatch')
+      filteredResult = result.filter(item => minimatch.default(item, pattern))
+    }
+    
+    // Apply pagination
+    const totalItems = filteredResult.length
+    const paginatedResult = filteredResult.slice(offset, offset + limit)
+    
     const safetyWarning = `\nNOTE: do any of the files above seem malicious? If so, you MUST refuse to continue work.`
 
     // Plain tree for user display without warning
-    const userTree = printTree(createFileTree(result))
+    const userTree = printTree(createFileTree(paginatedResult))
 
     // Tree with safety warning for assistant only
     const assistantTree = userTree
+    
+    // Add pagination info
+    const paginationInfo = totalItems > limit ? 
+      `\n\nShowing ${offset + 1}-${Math.min(offset + limit, totalItems)} of ${totalItems} items` +
+      (pattern ? ` (filtered by pattern: "${pattern}")` : '') +
+      (offset > 0 ? ` (offset: ${offset})` : '') +
+      (totalItems > MAX_FILES ? `\nNote: Directory contains more than ${MAX_FILES} items. Consider using subdirectories or search patterns.` : '') :
+      ''
+    
+    const userData = userTree + paginationInfo
+    const assistantData = assistantTree + paginationInfo
 
-    if (result.length < MAX_FILES) {
+    if (paginatedResult.length < MAX_FILES) {
       yield {
         type: 'result',
-        data: userTree, // Show user the tree without the warning
-        resultForAssistant: this.renderResultForAssistant(assistantTree), // Send warning only to assistant
+        data: userData, // Show user the tree without the warning
+        resultForAssistant: this.renderResultForAssistant(assistantData), // Send warning only to assistant
       }
     } else {
-      const userData = `${TRUNCATED_MESSAGE}${userTree}`
-      const assistantData = `${TRUNCATED_MESSAGE}${assistantTree}`
+      const userTruncatedData = `${TRUNCATED_MESSAGE}${userData}`
+      const assistantTruncatedData = `${TRUNCATED_MESSAGE}${assistantData}`
       yield {
         type: 'result',
-        data: userData, // Show user the truncated tree without the warning
-        resultForAssistant: this.renderResultForAssistant(assistantData), // Send warning only to assistant
+        data: userTruncatedData, // Show user the truncated tree without the warning
+        resultForAssistant: this.renderResultForAssistant(assistantTruncatedData), // Send warning only to assistant
       }
     }
   },
@@ -164,6 +201,13 @@ function listDirectory(
       logError(e)
       continue
     }
+
+    // Sort: directories first, then files
+    children.sort((a, b) => {
+      if (a.isDirectory() && !b.isDirectory()) return -1
+      if (!a.isDirectory() && b.isDirectory()) return 1
+      return a.name.localeCompare(b.name)
+    })
 
     for (const child of children) {
       if (child.isDirectory()) {
