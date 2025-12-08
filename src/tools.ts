@@ -23,6 +23,7 @@ import { PDFTool } from './tools/PDFTool/PDFTool'
 import { LargeFileReadTool } from './tools/LargeFileReadTool/LargeFileReadTool'
 import { ExperienceExtractTool } from './tools/ExperienceExtractTool/ExperienceExtractTool'
 import { ContextExportTool } from './tools/ContextExportTool/ContextExportTool'
+import { PaperDownloadTool } from './tools/PaperDownloadTool/PaperDownloadTool'
 import { getMCPTools } from './services/mcpClient'
 import { memoize } from 'lodash-es'
 
@@ -52,6 +53,7 @@ export const getAllTools = (): Tool[] => {
     LargeFileReadTool as unknown as Tool,
     ExperienceExtractTool as unknown as Tool,
     ContextExportTool as unknown as Tool,
+    PaperDownloadTool as unknown as Tool,
     ...ANT_ONLY_TOOLS,
   ]
 }
