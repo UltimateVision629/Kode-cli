@@ -182,7 +182,7 @@ export const PDFTool = {
     if (fileSize > MAX_PDF_SIZE) {
       return {
         result: false,
-        message: `PDF file (${Math.round(fileSize / 1024 / 1024)}MB) exceeds maximum allowed size (${MAX_PDF_SIZE / 1024 / 1024}MB).`,
+        message: `PDF file (${Math.round(fileSize / 1024 / 1024)}MB) exceeds maximum allowed size (${MAX_PDF_SIZE / 1024 / 1024}MB). For HUGE files (>10MB), use the HUGE File Read tool with 'pdf_text' action and 'page_range' parameter to extract specific pages.`,
       }
     }
 

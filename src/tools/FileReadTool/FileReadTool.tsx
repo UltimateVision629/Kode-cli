@@ -197,7 +197,7 @@ export const FileReadTool = {
           if (estimatedTokens > MAX_LARGE_FILE_TOKENS) {
             return {
               result: false,
-              message: `File (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file reading.`,
+              message: `File (estimated ${estimatedTokens.toLocaleString()} tokens) exceeds maximum allowed size (${MAX_LARGE_FILE_TOKENS.toLocaleString()} tokens) for large file reading. For HUGE files (>10MB), use the HUGE File Read tool with 'pdf_text' action and 'page_range' parameter to extract specific pages.`,
             }
           }
           

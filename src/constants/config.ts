@@ -6,6 +6,9 @@ export const LARGE_FILE_CONFIG = {
   MAX_REGULAR_FILE_TOKENS: 20000, // 20k tokens - files under this use regular FileRead
   MAX_LARGE_FILE_TOKENS: 100000, // 100k tokens - files over this cannot be processed
   
+  // Maximum context length for large file processing (tokens)
+  MAX_CONTEXT_SIZE: 128000,
+  
   // Legacy file size limits (kept for backward compatibility)
   MAX_REGULAR_FILE_SIZE: 0.25 * 1024 * 1024, // 0.25MB
   MAX_LARGE_FILE_SIZE: 10 * 1024 * 1024, // 10MB
