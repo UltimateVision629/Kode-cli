@@ -116,7 +116,7 @@ export const LargeFileReadTool = {
                   <>
                     <Text color={getTheme().text}>Key Points:</Text>
                     {data.keyPoints.map((point, i) => (
-                      <Box key={`point-${i}`} flexDirection="row"> // 👈 将 key 放在 Box 上
+                      <Box key={`point-${i}`} flexDirection="row"> 
                         <Text>• {point}</Text>
                       </Box>
                     ))}
@@ -139,7 +139,7 @@ export const LargeFileReadTool = {
                   <>
                     <Text color={getTheme().text}>Recommendations:</Text>
                     {data.recommendations.map((rec, i) => (
-                      <Box key={`rec-${i}`} flexDirection="row"> // 👈 将 key 放在 Box 上
+                      <Box key={`rec-${i}`} flexDirection="row"> 
                         <Text>• {rec}</Text>
                       </Box>
                     ))}
